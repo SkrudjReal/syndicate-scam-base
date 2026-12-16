@@ -136,6 +136,9 @@ func (e *Engine) inspect(ctx context.Context, ev *middleware.Event) (bool, error
 	e.guard.remember(chat)
 	if ev.Raw.Fields["fwd_from"] == nil && ev.Raw.Fields["edit_date"] == nil {
 		cmd := strings.TrimSpace(ev.Text)
+		if c := command(cmd, e.BotUsername()); c == "miku_off" || c == "miku_on" {
+			return false, e.toggleWeekly(ctx, ev, c == "miku_on")
+		}
 		if strings.EqualFold(cmd, "+скам баны") || strings.EqualFold(cmd, "-скам баны") {
 			return false, e.toggleScamBans(ctx, ev, chat, cmd[0] == '+')
 		}

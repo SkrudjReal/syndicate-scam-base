@@ -3,6 +3,7 @@ package bot
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syndicate/gtg/internal/middleware"
 	"time"
@@ -139,8 +141,8 @@ func (e *Engine) photo(ctx context.Context, ev *middleware.Event, image, caption
 	if topic := thread(ev); topic != 0 {
 		fields["message_thread_id"] = strconv.Itoa(int(topic))
 	}
-	if image == "main" {
-		fields["reply_markup"] = `{"inline_keyboard":[[{"text":"Чатик скам-базы","url":"https://t.me/syndibase"}]]}`
+	if image == "user_not_in_scam_db" && target == ev.UserID && telegramChat(ev) == ev.UserID && strings.Contains(caption, "не числится в базе скамеров") {
+		fields["reply_markup"] = `{"inline_keyboard":[[{"text":"Примерить стиль Мику","callback_data":"home:donate"}]]}`
 	} else if image == "user_is_scam_admin" {
 		var file string
 		if err := e.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(photo_file_id),'') FROM admin_staffs WHERE user_id=?", target).Scan(&file); err != nil {
@@ -161,6 +163,13 @@ func (e *Engine) photo(ctx context.Context, ev *middleware.Event, image, caption
 		}
 	}
 	var src io.Reader
+	if image == "user_not_in_scam_db" && e.probe == 0 && target > 0 {
+		if photo, err := e.cardPhoto(ctx, target); err == nil && photo != nil {
+			return e.upload(ctx, "sendPhoto", "photo", "check.jpg", fields, bytes.NewReader(photo), nil)
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			e.log.Warn("card photo unavailable", "error", err)
+		}
+	}
 	if fields["photo"] == "" {
 		file, err := os.Open(filepath.Join(filepath.Dir(os.Getenv("SETTINGS_FILE")), "media", image+".jpg"))
 		if err != nil {

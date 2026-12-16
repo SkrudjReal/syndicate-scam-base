@@ -199,7 +199,7 @@ func TestSyndicateEmojiEntities(t *testing.T) {
 		{message("addions.user_not_in_scam"), []int64{5350727663889708002}},
 		{message("addions.scam_check_is_scam"), []int64{6136645776421426803, 5348449183739180542, 5348039246290644036, 5348558911563655592}},
 		{message("addions.scam_check_is_suspicious"), []int64{6136330530116867116, 5447644880824181073, 5348465225442028247, 5350660864263350280, 5348558911563655592}},
-		{message("addions.scam_check_is_not_scam"), []int64{6136304347996229631, 5348558911563655592}},
+		{cleanCheck("Example", nil, ""), []int64{6136304347996229631, 5348558911563655592}},
 		{message("addions.scam_check_is_admin"), []int64{6136304347996229631, 5316598530905753046}},
 	} {
 		_, entities, err := rich.ParseHTML(tc.body)
@@ -218,9 +218,7 @@ func TestSyndicateEmojiEntities(t *testing.T) {
 			for i, id := range tc.want {
 				tc.want[i] = newYearIcons[id].ID
 			}
-			if tc.body == themed(welcome) {
-				tc.want = append(tc.want, 5438629456707075929, 5438629456707075929)
-			}
+
 		}
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("got %v, want %v", got, tc.want)

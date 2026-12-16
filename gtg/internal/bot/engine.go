@@ -141,6 +141,15 @@ func NewEngine(
 // the vault.
 func (e *Engine) Run(ctx context.Context) error {
 	if e.probe == 0 {
+		if _, err := e.db.ExecContext(ctx, weeklyTable); err != nil {
+			return err
+		}
+		if _, err := cardBackground(); err != nil {
+			e.log.Warn("card background unavailable", "error", err)
+		}
+		if err := e.ensurePayments(ctx); err != nil {
+			return err
+		}
 		for _, schema := range []string{"moderation.sql", "chat_messages.sql", "chat_coverage.sql"} {
 			if _, err := e.db.ExecContext(ctx, asset(schema)); err != nil {
 				return fmt.Errorf("%s: %w", schema, err)
@@ -162,6 +171,14 @@ func (e *Engine) Run(ctx context.Context) error {
 	defer lock.Release()
 
 	ctx, cancel := context.WithCancel(ctx)
+	if e.probe == 0 {
+		go e.reconcileStars(ctx)
+		go func() {
+			if err := e.syncMenus(ctx); err != nil {
+				e.log.Warn("command menu sync failed", "err", err)
+			}
+		}()
+	}
 	defer func() {
 		cancel()
 		if e.account != nil {
@@ -298,10 +315,11 @@ func (e *Engine) runSession(ctx context.Context) error {
 		}()
 	}
 	if e.probe == 0 {
-		dailyCtx, stop := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() { defer close(done); e.daily(dailyCtx) }()
-		defer func() { stop(); <-done }()
+		scheduleCtx, stop := context.WithCancel(ctx)
+		var jobs sync.WaitGroup
+		jobs.Go(func() { e.daily(scheduleCtx) })
+		jobs.Go(func() { e.weekly(scheduleCtx) })
+		defer func() { stop(); jobs.Wait() }()
 	}
 	if _, err := managed.Call(ctx, tl.Dynamic{Name: "updates.getState", Fields: map[string]any{}}); err != nil {
 		e.log.Warn("updates.getState failed", "err", err)
@@ -331,6 +349,17 @@ func (e *Engine) runSession(ctx context.Context) error {
 	}
 	queue := make(chan *middleware.Event, qSize)
 	var wg sync.WaitGroup
+	// Payments must not be discarded by per-user command throttling.
+	payments := make(chan *middleware.Event, 64)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for ev := range payments {
+			if err := e.processStars(ctx, ev); err != nil {
+				e.log.Error("Stars processing failed", "kind", ev.Kind, "err", err)
+			}
+		}
+	}()
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
@@ -360,8 +389,12 @@ func (e *Engine) runSession(ctx context.Context) error {
 			if ev.Kind == middleware.KindMessage {
 				e.media.remember(ev)
 			}
+			dst := queue
+			if ev.Kind == middleware.KindPrecheckout || ev.Kind == kindStars {
+				dst = payments
+			}
 			select {
-			case queue <- ev:
+			case dst <- ev:
 				return nil
 			case <-uCtx.Done():
 				return uCtx.Err()
@@ -369,6 +402,7 @@ func (e *Engine) runSession(ctx context.Context) error {
 		})
 	})
 	close(queue)
+	close(payments)
 	wg.Wait()
 	return err
 }
@@ -993,6 +1027,11 @@ func (e *Engine) extractEvent(obj *tlpack.Object) *middleware.Event {
 			return nil
 		}
 		msg := tlpack.ObjectToDynamic(child)
+		if obj.Plan().Name == "updateNewMessage" {
+			if ev := starsEvent(msg); ev != nil {
+				return ev
+			}
+		}
 		if obj.Plan().Name == "updateEditMessage" || obj.Plan().Name == "updateEditChannelMessage" {
 			msg.Fields["edit_date"] = true
 		}

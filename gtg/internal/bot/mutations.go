@@ -200,7 +200,8 @@ func (e *Engine) apply(ctx context.Context, ev *middleware.Event, c *change, p p
 	if err != nil {
 		return err
 	}
-	if n == 0 && c.kind != "админ" {
+	// Reapplying the same text after a demotion must record the new assignment.
+	if n == 0 && c.kind != "админ" && !(c.kind == "стафф текст" && c.add) {
 		return errUnchanged
 	}
 	action := "remove_"

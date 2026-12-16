@@ -68,6 +68,12 @@ func (e *Engine) routeEvent(ctx context.Context, ev *middleware.Event) error {
 		return nil
 	}
 	if ev.Kind == middleware.KindCallback {
+		if strings.HasPrefix(ev.Data, "home:") {
+			return e.homeAction(ctx, ev)
+		}
+		if strings.HasPrefix(ev.Data, "emoji:") {
+			return e.emojiCallback(ctx, ev)
+		}
 		if (e.probe == 0 && (ev.Data == "report:report_confirm" || strings.HasPrefix(ev.Data, "dl_tag:"))) || strings.HasPrefix(ev.Data, "mdd:") {
 			return e.callback(ctx, ev)
 		}
@@ -97,6 +103,9 @@ func (e *Engine) routeEvent(ctx context.Context, ev *middleware.Event) error {
 	}
 	if err := e.observe(ctx, ev); err != nil {
 		e.log.Warn("event indexing failed", "error", err)
+	}
+	if handled, err := e.donateEvent(ctx, ev); handled {
+		return err
 	}
 	if change, ok := parseChange(ev.Text); ok {
 		return e.change(ctx, ev, change)
@@ -128,6 +137,7 @@ func (e *Engine) routeEvent(ctx context.Context, ev *middleware.Event) error {
 		return nil
 	case "скам помощь", "скам хелп", "скам команды", "help", "scam_help", "помощь", "хелп":
 		text = themed(help)
+		kb = e.styleLink()
 	case "статус", "статус 👤", "status":
 		if telegramChat(ev) != ev.UserID {
 			return nil
@@ -186,12 +196,8 @@ func (e *Engine) routeEvent(ctx context.Context, ev *middleware.Event) error {
 		if telegramChat(ev) != ev.UserID {
 			return nil
 		}
-		text = themed(welcome)
-		if err = e.photo(ctx, ev, "main", text, 0); !errors.Is(err, badRequest) {
-			return err
-		}
-		err = nil
-		kb = rich.NewKeyboard().Row(rich.NeutralURL("Чатик скам-базы", "https://t.me/syndibase", 0)).EnforceRestraint(1)
+		view, buttons := startView()
+		return e.sendEventRich(ctx, ev, view, buttons)
 	case "скам лс", "мику лс", "бот лс":
 		text = message("bot_pm.bot_pm", "bot_username", e.BotUsername())
 	default:
@@ -262,14 +268,7 @@ func (e *Engine) routeEvent(ctx context.Context, ev *middleware.Event) error {
 				text = message("addions.username_not_found", "link", html.EscapeString(identifier(token)))
 				err = nil
 			} else if err == nil {
-				var image string
-				text, image, err = e.check(ctx, p)
-				if plain, _, parseErr := rich.ParseHTML(text); err == nil && parseErr == nil && len([]rune(plain)) <= 1024 {
-					if err = e.photo(ctx, ev, image, text, p.ID); !errors.Is(err, badRequest) {
-						return err
-					}
-					err = nil
-				}
+				return e.sendCheck(ctx, ev, p)
 			}
 		default:
 			if err := e.enqueueReport(ctx, ev); err != nil {

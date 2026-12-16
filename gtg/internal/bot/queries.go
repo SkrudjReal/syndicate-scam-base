@@ -184,21 +184,26 @@ func (e *Engine) check(ctx context.Context, p person) (string, string, error) {
 	return text, image, err
 }
 func (e *Engine) checkResult(ctx context.Context, p person) (string, string, string, error) {
-	var reason, proof, reserve, custom, role, kind string
+	var reason, proof, reserve, custom, kind string
 	var author person
-	var partner, excluded bool
+	var partner, excluded, removed, captionAllowed bool
 	err := e.db.QueryRowContext(ctx, `SELECT
  CASE WHEN s.id IS NOT NULL THEN 'scam' WHEN c.user_id IS NOT NULL THEN 'scam_partnership' WHEN u.user_id IS NOT NULL THEN 'suspicious' ELSE '' END,
  COALESCE(CASE WHEN s.id IS NOT NULL THEN s.reason WHEN c.user_id IS NOT NULL THEN c.reason ELSE u.reason END,''),
  COALESCE(CASE WHEN s.id IS NOT NULL THEN s.proofs WHEN c.user_id IS NOT NULL THEN c.proofs ELSE u.proofs END,''),
  COALESCE(s.profs_reserve,''),COALESCE(s.admin,c.admin,u.admin,0),COALESCE(author.full_name,''),
  a.user_id IS NOT NULL,x.user_id IS NOT NULL,COALESCE(f.custom_text,''),
- COALESCE((SELECT action FROM ScamAdminActionLogs WHERE target_id=t.id AND action IN ('add_scamdb_admin','remove_scamdb_admin') ORDER BY id DESC LIMIT 1),'')
- FROM (SELECT ? AS id) t LEFT JOIN Scam s ON s.id=t.id LEFT JOIN scam_partnership_table c ON c.user_id=t.id
+ h.removed > h.added, GREATEST(h.added,h.removed)=0 OR h.assigned > GREATEST(h.added,h.removed)
+ FROM (SELECT ? AS id) t CROSS JOIN (
+ SELECT COALESCE(MAX(IF(action='add_scamdb_admin',id,0)),0) AS added,
+ COALESCE(MAX(IF(action='remove_scamdb_admin',id,0)),0) AS removed,
+ COALESCE(MAX(IF(action='add_staff_text',id,0)),0) AS assigned
+ FROM ScamAdminActionLogs WHERE target_id=? AND action IN ('add_staff_text','add_scamdb_admin','remove_scamdb_admin')
+ ) h LEFT JOIN Scam s ON s.id=t.id LEFT JOIN scam_partnership_table c ON c.user_id=t.id
  LEFT JOIN suspicious_users_table u ON u.user_id=t.id
  LEFT JOIN Users author ON author.id=COALESCE(s.admin,c.admin,u.admin)
  LEFT JOIN partnerships_table a ON a.user_id=t.id
- LEFT JOIN exclusion_table x ON x.user_id=t.id LEFT JOIN admin_staffs f ON f.user_id=t.id`, p.ID).Scan(&kind, &reason, &proof, &reserve, &author.ID, &author.Name, &partner, &excluded, &custom, &role)
+ LEFT JOIN exclusion_table x ON x.user_id=t.id LEFT JOIN admin_staffs f ON f.user_id=t.id`, p.ID, p.ID).Scan(&kind, &reason, &proof, &reserve, &author.ID, &author.Name, &partner, &excluded, &custom, &removed, &captionAllowed)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -209,7 +214,7 @@ func (e *Engine) checkResult(ctx context.Context, p person) (string, string, str
 	}
 	image := "user_not_in_scam_db"
 	switch {
-	case role != "remove_scamdb_admin" && member:
+	case kind == "" && !removed && member:
 		kind = "admin"
 		image = "user_is_scam_admin"
 		if custom != "" {
@@ -239,7 +244,17 @@ func (e *Engine) checkResult(ctx context.Context, p person) (string, string, str
 		reserve = messages["addions.proofs_empty"]
 	}
 	title := map[string]string{"admin": "💎 Админ SYNDICATE", "scam": "⚠️ Пользователь в скам базе", "scam_2": "⚠️ Пользователь в скам базе", "scam_partnership": "⚠️ Сотрудничает со скамером", "suspicious": "⚠️ Подозрительный пользователь", "partner": "🤝 Партнёр SYNDICATE", "exclusion_user": "✏️ Пользователь в исключениях", "not_scam": "💙 Пользователь не в скам базе"}[kind]
-	text := message("addions.scam_check_is_"+kind, "mention", name, "reason", html.EscapeString(reason), "proofs", proofLink(proof), "proofs_reserve", strings.Replace(proofLink(reserve), ">ссылка<", ">рез<", 1), "admin_mention", author.mention())
+	// A custom caption alone must never confer staff status or revive a former admin's signature.
+	if kind == "not_scam" && captionAllowed && custom != "" {
+		return strings.ReplaceAll(custom, "{mention}", name), image, title, nil
+	}
+	var text string
+	if kind == "not_scam" {
+		text = e.personalCheck(ctx, p.ID, name)
+	} else {
+		text = message("addions.scam_check_is_"+kind, "mention", name, "reason", html.EscapeString(reason), "proofs", proofLink(proof), "proofs_reserve", strings.Replace(proofLink(reserve), ">ссылка<", ">рез<", 1), "admin_mention", author.mention())
+
+	}
 	if p.ID < 0 {
 		text = themed("📢 <b>Канал:</b> ") + name + "\n\n" + text
 		title = strings.NewReplacer("Пользователь", "Канал", "пользователь", "канал").Replace(title)

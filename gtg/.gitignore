@@ -32,3 +32,4 @@ profile.cov
 /.cache/
 __pycache__/
 /api
+!/internal/bot/assets/emoji_profiles.sql

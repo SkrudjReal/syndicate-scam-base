@@ -56,9 +56,18 @@ func (e *Engine) scamBanMiddleware(next middleware.HandlerFunc) middleware.Handl
 		if ev.Raw.Name == "messageService" {
 			// Preserve opt-outs when Telegram upgrades a basic group.
 			action, _ := ev.Raw.Fields["action"].(tl.Dynamic)
-			if action.Name == "messageActionChatMigrateTo" && chat < 0 && !e.guard.scamBansEnabled(chat) {
+			if action.Name == "messageActionChatMigrateTo" && chat < 0 {
 				if id, ok := asInt64(action.Fields["channel_id"]); ok && id > 0 {
-					if err := e.guard.setScamBans(-1000000000000-id, false); err != nil {
+					newChat := -1000000000000 - id
+					if e.db != nil {
+						if err := e.migrateWeekly(ctx, chat, newChat); err != nil {
+							e.log.Warn("weekly migration failed", "err", err)
+						}
+					}
+					if e.guard.scamBansEnabled(chat) {
+						return next(ctx, ev)
+					}
+					if err := e.guard.setScamBans(newChat, false); err != nil {
 						return err
 					}
 				}
