@@ -31,3 +31,4 @@ profile.cov
 /anti_crash.json*
 /.cache/
 __pycache__/
+/api
