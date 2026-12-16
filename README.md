@@ -9,7 +9,7 @@
 [![Stars](https://img.shields.io/github/stars/SkrudjReal/syndicate-scam-base?style=for-the-badge&color=c4b5fd&labelColor=19152e)](https://github.com/SkrudjReal/syndicate-scam-base/stargazers)
 [![Forks](https://img.shields.io/github/forks/SkrudjReal/syndicate-scam-base?style=for-the-badge&color=a5b4fc&labelColor=19152e)](https://github.com/SkrudjReal/syndicate-scam-base/forks)
 
-<img src="media/main.jpg" alt="Мику Хатсуне на обложке SYNDICATE Scam Base" width="100%">
+<img src="media/main.jpg" alt="Мику Хатсуне на обложке SYNDICATE Scam Base" width="320">
 
 [Быстрый старт](#быстрый-старт) · [Команды](#команды) · [Документация](#документация) · [Сообщить об ошибке](https://github.com/SkrudjReal/syndicate-scam-base/issues/new)
 
