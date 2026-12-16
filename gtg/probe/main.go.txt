@@ -1,0 +1,119 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"github.com/i-execute/GTG-MTProto-template/internal/config"
+	"github.com/i-execute/GTG-MTProto-template/internal/supervisor"
+	"github.com/i-execute/GTG/tl"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+)
+
+func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		panic("account config unavailable")
+	}
+	for _, a := range cfg.Accounts {
+		if a.ID == "primary" {
+			if !run(a) {
+				os.Exit(1)
+			}
+			return
+		}
+	}
+	panic("missing primary")
+}
+func run(a config.AccountConfig) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
+	events := make(chan *supervisor.Envelope, 512)
+	w := supervisor.NewAccountWorker(a, slog.Default(), nil, events)
+	done := make(chan struct{})
+	go func() { w.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	for w.Snapshot().Status != supervisor.StatusOnline {
+		select {
+		case <-done:
+			return false
+		case <-ctx.Done():
+			return false
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	name := os.Getenv("TEST_BOT")
+	if name == "" {
+		return true
+	}
+	bot, err := w.Call(ctx, tl.Dynamic{Name: "contacts.resolveUsername", Fields: map[string]any{"username": name}})
+	if err != nil {
+		fmt.Println("resolve failed", err)
+		return false
+	}
+	users, _ := bot.Fields["users"].([]any)
+	if len(users) != 1 {
+		return false
+	}
+	u := users[0].(tl.Dynamic)
+	id := u.Fields["id"].(int64)
+	if u.Fields["bot"] != true || !strings.EqualFold(fmt.Sprint(u.Fields["username"]), name) {
+		return false
+	}
+	peer := tl.Dynamic{Name: "inputPeerUser", Fields: map[string]any{"user_id": id, "access_hash": u.Fields["access_hash"]}}
+	var photo tl.Dynamic
+	for _, cmd := range os.Args[1:] {
+		var b [8]byte
+		rand.Read(b[:])
+		fields := map[string]any{"peer": peer, "message": cmd, "random_id": int64(binary.LittleEndian.Uint64(b[:]))}
+		method := "messages.sendMessage"
+		if cmd == "--check-photo" {
+			if photo.Name != "photo" {
+				return false
+			}
+			method = "messages.sendMedia"
+			fields["message"] = "/ai_check"
+			fields["media"] = tl.Dynamic{Name: "inputMediaPhoto", Fields: map[string]any{"flags": int32(0), "id": tl.Dynamic{Name: "inputPhoto", Fields: map[string]any{"id": photo.Fields["id"], "access_hash": photo.Fields["access_hash"], "file_reference": photo.Fields["file_reference"]}}}}
+		}
+		_, err = w.Call(ctx, tl.Dynamic{Name: method, Fields: fields})
+		if err != nil {
+			fmt.Println("send failed", err)
+			return false
+		}
+		timeout := time.After(12 * time.Second)
+	wait:
+		for {
+			select {
+			case <-timeout:
+				fmt.Println(cmd, "no reply")
+				return false
+			case ev := <-events:
+				if ev.ChatID == id && !ev.Outgoing {
+					media, _ := ev.Raw.Fields["media"].(tl.Dynamic)
+					if cmd == "/start" {
+						photo, _ = media.Fields["photo"].(tl.Dynamic)
+					}
+					if cmd == "--check-photo" && !strings.Contains(ev.Text, "Метаданные файла") {
+						fmt.Println("metadata failed")
+						return false
+					}
+					custom := 0
+					entities, _ := ev.Raw.Fields["entities"].([]any)
+					for _, raw := range entities {
+						if ent, ok := raw.(tl.Dynamic); ok && ent.Name == "messageEntityCustomEmoji" {
+							custom++
+						}
+					}
+					fmt.Println("premium", custom, "photo", media.Name == "messageMediaPhoto", "status", strings.Contains(ev.Text, "Статус:"))
+					fmt.Println(cmd, "reply", len([]rune(ev.Text)), "help", strings.Contains(ev.Text, "Примечания"), "stats", strings.Count(ev.Text, " смс "), "member", strings.Contains(ev.Text, "частью проекта"), "clean", strings.Contains(ev.Text, "не числится"), "empty", strings.Contains(ev.Text, "Нет непроверенных"), "id", strings.Contains(ev.Text, fmt.Sprint(w.SelfID())))
+					break wait
+				}
+			}
+		}
+		time.Sleep(time.Second)
+	}
+	return true
+}

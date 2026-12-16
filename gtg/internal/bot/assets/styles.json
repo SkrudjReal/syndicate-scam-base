@@ -1,0 +1,63 @@
+{
+  "ART_CATEGORIES": {
+    "dogs": [
+      "A photorealistic Shiba Inu with a knowing Doge side-eye",
+      "A fluffy corgi with tiny paws and the swagger of a final boss, rendered in 3D clay",
+      "A wide-eyed golden retriever in a dramatic retro arcade illustration",
+      "A very serious dachshund in a cinematic reaction meme"
+    ],
+    "anime": [
+      "Expressive anime gacha splash art with a dramatic five-star reveal."
+    ],
+    "cosplay": [
+      "Cinematic convention portrait of an adult cosplayer portraying Hatsune Miku."
+    ],
+    "cats": [
+      "a cute photorealistic kitten celebrating a victory with playful props, no human or anime protagonist",
+      "a fluffy cat in a whimsical illustrated fantasy adventure, cat protagonist only",
+      "a funny expressive cat reaction poster with a comically majestic feline hero",
+      "a charming 3D clay kitten with tiny celebratory accessories"
+    ]
+  },
+  "SCENES": [
+    "a neon rain-soaked futuristic city, one skybridge and distant holographic towers",
+    "a jade floating-island fantasy country, one ornate pavilion above a sea of clouds",
+    "a distant ice planet, one crystalline spire beneath a violet aurora",
+    "an orbital garden city, one curved observation deck overlooking a spiral galaxy",
+    "a warm coastal fantasy country, one white stone lighthouse above turquoise water",
+    "a red desert moon, one abandoned futuristic arch under twin suns",
+    "a bamboo mountain wilderness, one shrine gate under a vast star-filled sky",
+    "an industrial frontier planet, one sleek research tower in a luminous forest",
+    "a retro urban district, one neon arcade entrance in a quiet evening street",
+    "an otherworldly galaxy, one floating stone terrace above golden nebula clouds"
+  ],
+  "CAMERAS": [
+    "eye-level wide shot",
+    "high-angle diagonal composition",
+    "side-profile panoramic perspective in portrait framing",
+    "cinematic three-quarter medium shot",
+    "low-angle full-body shot"
+  ],
+  "PALETTES": [
+    "emerald and gold",
+    "deep blue and electric pink",
+    "warm amber and scarlet",
+    "pearl white and turquoise",
+    "violet and sunset orange"
+  ],
+  "EFFECTS": [
+    "sweeping aurora ribbons, luminous particles and volumetric light shafts",
+    "spiraling magical petals, glowing water reflections and sparkling mist",
+    "celestial dust streams, orbiting fragments and radiant nebula light",
+    "electric arcs, holographic environmental patterns and rain reflections",
+    "flowing energy waves, glowing runes and cinematic atmospheric bloom"
+  ],
+  "GAGS": [
+    "An absurdly huge golden crown has just landed crooked over one eye. The champion is trying very hard to look dignified.",
+    "A tiny trophy arrives inside a colossal radiant treasure chest. The champion leans in with a perfectly deadpan stare.",
+    "A confetti cannon has just gone off at point-blank range. A single streamer hangs across the champion’s nose. Freeze the stunned reaction.",
+    "A mountain of scam envelopes is caught in a comically tiny butterfly net. The champion gives the camera a smug side-eye.",
+    "The champion poses like a final boss on a throne made of computer keyboards. One tiny rubber duck sits on the armrest.",
+    "One enormous red button has launched a shower of golden stars. The champion looks straight at the viewer with an innocent who-me expression."
+  ]
+}
